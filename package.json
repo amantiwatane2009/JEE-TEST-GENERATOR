@@ -4,7 +4,8 @@
   "description": "JEE/NEET Test Generator",
   "main": "app.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "sync:questions": "node supabase/sync-question-banks.mjs"
   },
   "repository": {
     "type": "git",

@@ -29,6 +29,9 @@ create index if not exists question_reports_status_created_idx
 create index if not exists question_reports_question_key_idx
   on public.question_reports (question_key);
 
+create index if not exists question_reports_question_id_idx
+  on public.question_reports (question_id);
+
 alter table public.question_reports enable row level security;
 
 grant usage on schema public to anon, authenticated;

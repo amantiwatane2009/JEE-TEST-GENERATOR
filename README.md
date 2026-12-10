@@ -80,6 +80,16 @@ The browser reads questions from the Supabase public.jee_questions table and com
 
 The question data expects source_file, question_id, and question columns. The browser uses a Supabase publishable key and read-only access for questions; no service-role key belongs in the client. Question reports submitted during tests are stored in `public.question_reports` (see [supabase/migrations/20261128_question_reports.sql](supabase/migrations/20261128_question_reports.sql)). To connect a fork to its own Supabase project, update supabase-config.js and provide access through the Row Level Security policies in [supabase/migrations/](supabase/migrations/).
 
+The local banks in `data/question-banks/` are the source of truth. `supabase/sync-question-banks.mjs` compares every bank file with the table and reports inserts, content changes, and stale rows. It is a dry run by default; pass `--apply` to write and `--prune` to remove remote rows whose IDs no longer exist locally (use these when a bank is regenerated with new IDs):
+
+```powershell
+$env:SUPABASE_SERVICE_ROLE_KEY = "<service-role-key>"
+node supabase/sync-question-banks.mjs                    # plan only
+node supabase/sync-question-banks.mjs --apply --prune --verify
+```
+
+Keep the service-role key in the shell environment only. RLS intentionally blocks writes with the publishable key.
+
 Printed answer keys are transcribed from source PDFs and have not all been independently re-solved. Questions with missing or uncertain keys remain unscored. Import reports record source details and review notes.
 
 ## Repository layout
@@ -96,7 +106,9 @@ Printed answer keys are transcribed from source PDFs and have not all been indep
 ├── docs/
 ?   ??? import-qa/                   Per-import QA reports
 ?   ??? screenshots/                 README screenshots
-└── supabase/migrations/             Database policies
+└── supabase/
+    ├── migrations/                  Database policies
+    └── sync-question-banks.mjs      Local banks → Supabase sync
 ```
 
 ## Credits
