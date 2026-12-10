@@ -353,7 +353,56 @@ function renderTestSetupStep(){
  document.querySelectorAll('[data-setup-time]').forEach(button=>button.onclick=()=>{testSetupState.timeMode=button.dataset.setupTime;renderTestSetupStep();document.querySelector(`[data-setup-time="${testSetupState.timeMode}"]`)?.focus()});
 }
 function minutesForSetup(count,minutesPerQuestion){const minutes=count*minutesPerQuestion;return Number.isInteger(minutes)?String(minutes):String(Number(minutes.toFixed(1)))}
-function startTest(qs,minutesPerQuestion=null){if(timerHandle){clearInterval(timerHandle);timerHandle=null}const limitSeconds=minutesPerQuestion?Math.round(qs.length*minutesPerQuestion*60):null;state={qs,index:0,answers:Array(qs.length).fill(''),review:Array(qs.length).fill(false),spent:Array(qs.length).fill(0),last:Date.now(),started:Date.now(),submitted:false,minutesPerQuestion,limitSeconds,deadline:limitSeconds?Date.now()+limitSeconds*1000:null,examPreset:activePreset};persistActiveTest();renderTest()}
+const PRELOADED_IMAGES=new Set();
+let testStartToken=0;
+async function preloadImage(url,timeoutMs=15000){
+ if(!url||PRELOADED_IMAGES.has(url))return;
+ const controller=typeof AbortController==='function'?new AbortController():null;
+ const timeout=controller?setTimeout(()=>controller.abort(),timeoutMs):null;
+ try{
+  const response=await fetch(url,{cache:'force-cache',signal:controller?controller.signal:undefined});
+  if(response.ok)await response.arrayBuffer();
+  PRELOADED_IMAGES.add(url);
+ }catch{}finally{if(timeout)clearTimeout(timeout)}
+}
+async function preloadImages(urls,onProgress){
+ const queue=[...urls];let done=0;const total=queue.length;
+ const worker=async()=>{while(queue.length){const url=queue.shift();await preloadImage(url);done++;if(onProgress)onProgress(done,total)}};
+ await Promise.all(Array.from({length:Math.min(6,total)},worker));
+}
+function renderTestPreparation(count){
+ app.innerHTML=`<div class="wrap selection-wrap"><section class="card coming-card prep-card" role="status" aria-live="polite"><h2>Preparing your test…</h2><p class="muted">Downloading ${count} question image${count===1?'':'s'} before the timer starts.</p><div class="prep-progress" role="progressbar" aria-label="Question images ready" aria-valuemin="0" aria-valuemax="${count}" aria-valuenow="0"><span id="prepBar"></span></div><p class="small muted"><b id="prepDone">0</b> of ${count} ready · the timer starts only when the test is ready</p></section></div>`;
+}
+function prewarmUpcomingImages(){
+ if(!state)return;
+ for(let i=state.index+1;i<=Math.min(state.index+3,state.qs.length-1);i++){
+  const src=state.qs[i]?.image;
+  if(src&&!PRELOADED_IMAGES.has(src))preloadImage(src);
+ }
+}
+async function startTest(qs,minutesPerQuestion=null){
+ const token=++testStartToken;
+ if(timerHandle){clearInterval(timerHandle);timerHandle=null}
+ if(minutesPerQuestion){
+  const images=[...new Set(qs.map(q=>q.image).filter(Boolean))];
+  if(images.length){
+   renderTestPreparation(images.length);
+   const progress=document.querySelector('.prep-progress');
+   await preloadImages(images,(done,total)=>{
+    if(token!==testStartToken)return;
+    const bar=document.getElementById('prepBar');
+    if(bar)bar.style.width=((done/total)*100)+'%';
+    const label=document.getElementById('prepDone');
+    if(label)label.textContent=String(done);
+    if(progress)progress.setAttribute('aria-valuenow',String(done));
+   });
+   if(token!==testStartToken||!document.getElementById('prepBar'))return;
+  }
+ }else{
+  [...new Set(qs.slice(0,5).map(q=>q.image).filter(Boolean))].forEach(url=>preloadImage(url));
+ }
+ const limitSeconds=minutesPerQuestion?Math.round(qs.length*minutesPerQuestion*60):null;state={qs,index:0,answers:Array(qs.length).fill(''),review:Array(qs.length).fill(false),spent:Array(qs.length).fill(0),last:Date.now(),started:Date.now(),submitted:false,minutesPerQuestion,limitSeconds,deadline:limitSeconds?Date.now()+limitSeconds*1000:null,examPreset:activePreset};persistActiveTest();renderTest()
+}
 function addSpent(){if(!state)return;const now=Date.now();state.spent[state.index]+=Math.max(0,Math.round((now-state.last)/1000));state.last=now}
 window.addEventListener('pagehide',()=>{if(!state||state.submitted)return;addSpent();persistActiveTest()});
 function startNewTestFlow(){state=null;activePreset=null;presetSetupState=null;testSetupState=null;selectedSubject='Physics';selectedPair='';sourceFilter='all';setSource('all');renderSelection('class')}
@@ -364,6 +413,7 @@ function renderTest(focusId=''){
  const reportedKeys=new Set(readReports().map(r=>r.questionKey));
  app.innerHTML=`<div class="wrap"><div class="top"><div class="brand"><h1>${heading}</h1><p>Question ${state.index+1} of ${state.qs.length} · ${subjectDisplayName(q.subject)} · PYQ ${q.year||'Year not tagged'} · ${q.chapter}</p></div><div class="badge" id="timerBadge">${state.limitSeconds?'Time left: '+fmt(Math.floor(Math.max(0,state.deadline-Date.now())/60000))+':'+String(Math.floor(Math.max(0,state.deadline-Date.now())/1000)%60).padStart(2,'0'):'UNTIMED'}</div></div><div class="test-progress" role="progressbar" aria-label="Test progress" aria-valuemin="1" aria-valuemax="${state.qs.length}" aria-valuenow="${state.index+1}" aria-valuetext="Question ${state.index+1} of ${state.qs.length}"><span style="width:${((state.index+1)/state.qs.length)*100}%"></span></div><div class="test"><main class="card"><div class="qmeta"><div>${presetBadges}<span class="badge">${q.chapter}</span> <span class="badge">${q.year||'Year not tagged'} PYQ · Q${q.question_no}</span>${q.out_of_syllabus?'<span class="badge">Out of syllabus</span>':''}</div><span class="muted small">Source PDF page ${q.source_page}</span><span id="saveStatus" class="save-status" role="status">Saving progress…</span></div><img class="qimg" src="${q.image}" alt="Question ${state.index+1}"><div class="answerbox"><label class="small muted">${answerLabel(q)}</label>${isMcq(q)?`<div class="option-buttons" role="group" aria-label="Answer options">${optionLabels(q).map((label,i)=>{const selected=isMultiSelect(q)?answerParts(state.answers[state.index]).includes(label):optionIndex(state.answers[state.index])===i;return `<button type="button" id="option-${label}" class="option-btn ${selected?'selected':''}" data-option="${label}" aria-pressed="${selected}">${label}</button>`}).join('')}</div>${isMultiSelect(q)?'<p class="small muted">Multiple answers may be selected.</p>':''}`:`<input id="ans" type="number" ${isIntegerQuestion(q)?'step="1"':'step="any"'} inputmode="decimal" autocomplete="off" value="${state.answers[state.index]||''}" placeholder="Enter number">`}</div><div class="row section"><button class="btn secondary" id="prev" ${state.index===0?'disabled':''}>Previous</button><button class="btn secondary" id="clear">Clear</button><button class="btn secondary" id="review">${state.review[state.index]?'Unmark review':'Mark for review'}</button><button class="btn secondary report-btn${reportedKeys.has(questionIdentity(q))?' reported':''}" id="reportQuestion">${reportedKeys.has(questionIdentity(q))?'✓ Reported':'⚠ Report'}</button><button class="btn" id="next">${state.index===state.qs.length-1?'Finish':'Next'}</button></div></main><aside class="card"><h3>Question palette</h3><div class="palette">${state.qs.map((x,i)=>`<button class="pbtn ${i===state.index?'current':''} ${state.answers[i]!==''?'answered':''} ${state.review[i]?'review':''} ${reportedKeys.has(questionIdentity(x))?'reported':''}" data-i="${i}" aria-label="Question ${i+1}" aria-current="${i===state.index}">${i+1}</button>`).join('')}</div><div class="legend"><span><i class="dot" style="background:#1a5a42"></i>Answered</span><span><i class="dot" style="background:#ffc857"></i>Review</span><span><i class="dot" style="background:var(--bad)"></i>Reported</span></div><hr style="border-color:var(--border);border-width:1px 0 0;margin:16px 0"><button class="btn danger" id="submit">Submit test</button><p class="muted small">Do not submit until you are ready. Answers are hidden until submission.</p></aside></div></div>`;
  persistActiveTest();
+ prewarmUpcomingImages();
  if(timerHandle){clearInterval(timerHandle);timerHandle=null}
  if(state.limitSeconds&&!state.submitted){timerHandle=setInterval(()=>{if(!state||state.submitted){clearInterval(timerHandle);timerHandle=null;return}const left=Math.max(0,Math.ceil((state.deadline-Date.now())/1000));const el=document.getElementById('timerBadge');if(el)el.textContent='Time left: '+fmt(Math.floor(left/60))+':'+String(left%60).padStart(2,'0');if(left<=0){clearInterval(timerHandle);timerHandle=null;submitTest(true)}},250)}
  const inp=document.getElementById('ans');if(inp){(document.getElementById(focusId)||inp).focus();inp.oninput=e=>{state.answers[state.index]=e.target.value;persistActiveTest()}}else{const focusTarget=document.getElementById(focusId)||document.querySelector('.option-btn');if(focusTarget)focusTarget.focus()}

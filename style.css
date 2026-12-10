@@ -389,6 +389,9 @@ select option,select optgroup{background:var(--panel);color:var(--text)}
 .coming-card h2{font-size:clamp(28px,4vw,38px);margin:0 0 12px;letter-spacing:-.045em}
 .coming-card>p{margin:0 auto 10px;max-width:440px}
 .coming-card .coming-note{font-size:13px;margin-top:20px}
+.prep-card{max-width:560px}
+.prep-progress{height:8px;border-radius:999px;background:var(--panel-soft);overflow:hidden;margin:22px auto 14px;max-width:420px}
+.prep-progress span{display:block;width:0;height:100%;border-radius:inherit;background:var(--accent);transition:width .2s ease}
 .coming-actions{justify-content:center;margin-top:28px}
 @media(max-width:700px){.selection-wrap{padding:24px 16px 32px}.selection-header{flex-direction:column;gap:12px;margin-bottom:24px}.selection-header .brand h1{font-size:30px}.choice-grid,.subject-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.choice-card{min-height:132px;padding:16px}.selection-heading{align-items:flex-start}}
 @media(max-width:600px){.choice-grid,.subject-grid{grid-template-columns:1fr}}
