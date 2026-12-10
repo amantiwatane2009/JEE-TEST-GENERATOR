@@ -1,6 +1,7 @@
 const app=document.getElementById('app');
 const KEY='jeePhysicsMockHistoryV1';
 const ACTIVE_TEST_KEY='jeeSimulatorActiveTestV1';
+const REPORTS_KEY='jeeQuestionReportsV1';
 let state=null;
 let timerHandle=null;
 const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -12,6 +13,7 @@ let selectedSubject='Physics';
 let activePreset=null;
 let presetSetupState=null;
 let historyReturn='custom';
+let reportsReturn='selection';
 const NEET_PYQ_NOTICE='Physics and Chemistry questions in this NEET test are JEE PYQs. NEET PYQs for these subjects will be added later. Biology uses NEET PYQs.';
 const EXAM_PRESETS={
  jee:{label:'JEE Main',formatLabel:'JEE Main',subjects:[{key:'Physics',label:'Physics',mcq:20,numerical:5},{key:'Chemistry',label:'Chemistry',mcq:20,numerical:5},{key:'Maths',label:'Mathematics',mcq:20,numerical:5}],timeLimitSeconds:10800},
@@ -56,6 +58,10 @@ function setSource(v){
 const fmt=n=>String(Math.max(0,n)).padStart(2,'0');
 function readTestHistory(){try{return JSON.parse(localStorage.getItem(KEY)||'[]')}catch{return[]}}
 function saveHistory(x){const h=readTestHistory();h.unshift(x);localStorage.setItem(KEY,JSON.stringify(h.slice(0,10)))}
+function readReports(){try{return JSON.parse(localStorage.getItem(REPORTS_KEY)||'[]')}catch{return[]}}
+function saveReportEntry(report){const reports=readReports();reports.push(report);localStorage.setItem(REPORTS_KEY,JSON.stringify(reports));return report}
+function markReportSynced(clientId){try{const reports=readReports();let changed=false;for(const item of reports){if(item.clientId===clientId){item.synced=true;changed=true}}if(changed)localStorage.setItem(REPORTS_KEY,JSON.stringify(reports))}catch{}}
+function escHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function updateSaveStatus(saved){const el=document.getElementById('saveStatus');if(!el)return;el.textContent=saved?'Saved on this device':'Could not save progress — keep this tab open';el.classList.toggle('save-warning',!saved)}
 function persistActiveTest(){if(!state||state.submitted)return true;try{localStorage.setItem(ACTIVE_TEST_KEY,JSON.stringify({version:1,selectedClass,selectedSubject,sourceFilter,activePreset:state.examPreset||null,state}));updateSaveStatus(true);return true}catch{updateSaveStatus(false);return false}}
 function restoreActiveTest(){
@@ -173,7 +179,8 @@ function renderSelection(step){
  const back=step==='class'?'':'<button class="btn secondary" id="selectionBack">Back</button>';
  const stepIndex=step==='class'?'1':step==='test-type'?'2':step==='subject'?'3':'4';
  const stepLabel=step==='class'?'Step 1 of 2':step==='test-type'?'Step 2 of 2':step==='subject'?'Custom practice':'Subject combination';
- app.innerHTML='<div class="wrap selection-wrap"><header class="selection-header"><div class="brand"><h1>Build a JEE or NEET mock test</h1><p>Choose your class, then start an exam-pattern test or custom practice</p></div><div class="selection-step" data-step="'+stepIndex+'">'+stepLabel+'</div></header><section class="card selection-card"><div class="selection-heading"><div><h2>'+heading+'</h2><p class="muted">'+sub+'</p></div>'+back+'</div><div class="choice-grid '+(['subject','test-type','triple'].includes(step)?'subject-grid':'')+'">'+body+'</div><p class="selection-footnote">Your selection only changes this practice session</p></section></div>';
+ const reportCount=readReports().length;
+ app.innerHTML='<div class="wrap selection-wrap"><header class="selection-header"><div class="brand"><h1>Build a JEE or NEET mock test</h1><p>Choose your class, then start an exam-pattern test or custom practice</p></div><div class="selection-step" data-step="'+stepIndex+'">'+stepLabel+'</div></header><section class="card selection-card"><div class="selection-heading"><div><h2>'+heading+'</h2><p class="muted">'+sub+'</p></div>'+back+'</div><div class="choice-grid '+(['subject','test-type','triple'].includes(step)?'subject-grid':'')+'">'+body+'</div><p class="selection-footnote">Your selection only changes this practice session · <a href="#" id="viewReports" style="color:var(--accent)">View reports'+(reportCount?' ('+reportCount+')':'')+'</a></p></section></div>';
  document.getElementById('selectionBack')?.addEventListener('click',()=>renderSelection(step==='test-type'?'class':step==='pair'||step==='triple'?'subject':'test-type'));
  document.querySelectorAll('[data-class]').forEach(b=>b.onclick=()=>{selectedClass=b.dataset.class;renderSelection('test-type')});
  document.querySelectorAll('[data-test-type]').forEach(b=>b.onclick=()=>{
@@ -184,6 +191,7 @@ function renderSelection(step){
  document.querySelectorAll('[data-subject]').forEach(b=>b.onclick=()=>{activePreset=null;presetSetupState=null;selectedSubject=b.dataset.subject;if(selectedSubject==='any2'){renderSelection('pair');return}if(selectedSubject==='any3'){renderSelection('triple');return}setSource('all');renderStart()});
  document.querySelectorAll('[data-pair]').forEach(b=>b.onclick=()=>{const pair=pairs.find(x=>x[0]===b.dataset.pair);if(!pair)return;selectedSubject=pair[2];setSource('all');renderStart()});
  document.querySelectorAll('[data-triple]').forEach(b=>b.onclick=()=>{selectedSubject=b.dataset.triple;setSource('all');renderStart()});
+ document.getElementById('viewReports')?.addEventListener('click',e=>{e.preventDefault();showReports('selection')});
 }
 function preparePresetSetup(){
  const context=`${activePreset}|${selectedClass}`;
@@ -353,7 +361,8 @@ function renderTest(focusId=''){
  const q=state.qs[state.index],preset=state.examPreset?EXAM_PRESETS[state.examPreset]:null;
  const heading=preset?`${preset.formatLabel||preset.label} Full-Length Test`:`${selectedExamLabel()} ${subjectDisplayName(selectedSubject)} | ${selectedClass==='both'?'Class 11 + 12':'Class '+selectedClass} Mock`;
  const presetBadges=preset?`<span class="badge">${subjectDisplayName(q.subject)}</span>${q.presetPart?` <span class="badge">${q.presetPart} ${q.presetPartQuestion} of ${q.presetPartCount}</span>`:''} `:'';
- app.innerHTML=`<div class="wrap"><div class="top"><div class="brand"><h1>${heading}</h1><p>Question ${state.index+1} of ${state.qs.length} · ${subjectDisplayName(q.subject)} · PYQ ${q.year||'Year not tagged'} · ${q.chapter}</p></div><div class="badge" id="timerBadge">${state.limitSeconds?'Time left: '+fmt(Math.floor(Math.max(0,state.deadline-Date.now())/60000))+':'+String(Math.floor(Math.max(0,state.deadline-Date.now())/1000)%60).padStart(2,'0'):'UNTIMED'}</div></div><div class="test-progress" role="progressbar" aria-label="Test progress" aria-valuemin="1" aria-valuemax="${state.qs.length}" aria-valuenow="${state.index+1}" aria-valuetext="Question ${state.index+1} of ${state.qs.length}"><span style="width:${((state.index+1)/state.qs.length)*100}%"></span></div><div class="test"><main class="card"><div class="qmeta"><div>${presetBadges}<span class="badge">${q.chapter}</span> <span class="badge">${q.year||'Year not tagged'} PYQ · Q${q.question_no}</span>${q.out_of_syllabus?'<span class="badge">Out of syllabus</span>':''}</div><span class="muted small">Source PDF page ${q.source_page}</span><span id="saveStatus" class="save-status" role="status">Saving progress…</span></div><img class="qimg" src="${q.image}" alt="Question ${state.index+1}"><div class="answerbox"><label class="small muted">${answerLabel(q)}</label>${isMcq(q)?`<div class="option-buttons" role="group" aria-label="Answer options">${optionLabels(q).map((label,i)=>{const selected=isMultiSelect(q)?answerParts(state.answers[state.index]).includes(label):optionIndex(state.answers[state.index])===i;return `<button type="button" id="option-${label}" class="option-btn ${selected?'selected':''}" data-option="${label}" aria-pressed="${selected}">${label}</button>`}).join('')}</div>${isMultiSelect(q)?'<p class="small muted">Multiple answers may be selected.</p>':''}`:`<input id="ans" type="number" ${isIntegerQuestion(q)?'step="1"':'step="any"'} inputmode="decimal" autocomplete="off" value="${state.answers[state.index]||''}" placeholder="Enter number">`}</div><div class="row section"><button class="btn secondary" id="prev" ${state.index===0?'disabled':''}>Previous</button><button class="btn secondary" id="clear">Clear</button><button class="btn secondary" id="review">${state.review[state.index]?'Unmark review':'Mark for review'}</button><button class="btn" id="next">${state.index===state.qs.length-1?'Finish':'Next'}</button></div></main><aside class="card"><h3>Question palette</h3><div class="palette">${state.qs.map((x,i)=>`<button class="pbtn ${i===state.index?'current':''} ${state.answers[i]!==''?'answered':''} ${state.review[i]?'review':''}" data-i="${i}" aria-label="Question ${i+1}" aria-current="${i===state.index}">${i+1}</button>`).join('')}</div><div class="legend"><span><i class="dot" style="background:#1a5a42"></i>Answered</span><span><i class="dot" style="background:#ffc857"></i>Review</span></div><hr style="border-color:var(--border);border-width:1px 0 0;margin:16px 0"><button class="btn danger" id="submit">Submit test</button><p class="muted small">Do not submit until you are ready. Answers are hidden until submission.</p></aside></div></div>`;
+ const reportedKeys=new Set(readReports().map(r=>r.questionKey));
+ app.innerHTML=`<div class="wrap"><div class="top"><div class="brand"><h1>${heading}</h1><p>Question ${state.index+1} of ${state.qs.length} · ${subjectDisplayName(q.subject)} · PYQ ${q.year||'Year not tagged'} · ${q.chapter}</p></div><div class="badge" id="timerBadge">${state.limitSeconds?'Time left: '+fmt(Math.floor(Math.max(0,state.deadline-Date.now())/60000))+':'+String(Math.floor(Math.max(0,state.deadline-Date.now())/1000)%60).padStart(2,'0'):'UNTIMED'}</div></div><div class="test-progress" role="progressbar" aria-label="Test progress" aria-valuemin="1" aria-valuemax="${state.qs.length}" aria-valuenow="${state.index+1}" aria-valuetext="Question ${state.index+1} of ${state.qs.length}"><span style="width:${((state.index+1)/state.qs.length)*100}%"></span></div><div class="test"><main class="card"><div class="qmeta"><div>${presetBadges}<span class="badge">${q.chapter}</span> <span class="badge">${q.year||'Year not tagged'} PYQ · Q${q.question_no}</span>${q.out_of_syllabus?'<span class="badge">Out of syllabus</span>':''}</div><span class="muted small">Source PDF page ${q.source_page}</span><span id="saveStatus" class="save-status" role="status">Saving progress…</span></div><img class="qimg" src="${q.image}" alt="Question ${state.index+1}"><div class="answerbox"><label class="small muted">${answerLabel(q)}</label>${isMcq(q)?`<div class="option-buttons" role="group" aria-label="Answer options">${optionLabels(q).map((label,i)=>{const selected=isMultiSelect(q)?answerParts(state.answers[state.index]).includes(label):optionIndex(state.answers[state.index])===i;return `<button type="button" id="option-${label}" class="option-btn ${selected?'selected':''}" data-option="${label}" aria-pressed="${selected}">${label}</button>`}).join('')}</div>${isMultiSelect(q)?'<p class="small muted">Multiple answers may be selected.</p>':''}`:`<input id="ans" type="number" ${isIntegerQuestion(q)?'step="1"':'step="any"'} inputmode="decimal" autocomplete="off" value="${state.answers[state.index]||''}" placeholder="Enter number">`}</div><div class="row section"><button class="btn secondary" id="prev" ${state.index===0?'disabled':''}>Previous</button><button class="btn secondary" id="clear">Clear</button><button class="btn secondary" id="review">${state.review[state.index]?'Unmark review':'Mark for review'}</button><button class="btn secondary report-btn${reportedKeys.has(questionIdentity(q))?' reported':''}" id="reportQuestion">${reportedKeys.has(questionIdentity(q))?'✓ Reported':'⚠ Report'}</button><button class="btn" id="next">${state.index===state.qs.length-1?'Finish':'Next'}</button></div></main><aside class="card"><h3>Question palette</h3><div class="palette">${state.qs.map((x,i)=>`<button class="pbtn ${i===state.index?'current':''} ${state.answers[i]!==''?'answered':''} ${state.review[i]?'review':''} ${reportedKeys.has(questionIdentity(x))?'reported':''}" data-i="${i}" aria-label="Question ${i+1}" aria-current="${i===state.index}">${i+1}</button>`).join('')}</div><div class="legend"><span><i class="dot" style="background:#1a5a42"></i>Answered</span><span><i class="dot" style="background:#ffc857"></i>Review</span><span><i class="dot" style="background:var(--bad)"></i>Reported</span></div><hr style="border-color:var(--border);border-width:1px 0 0;margin:16px 0"><button class="btn danger" id="submit">Submit test</button><p class="muted small">Do not submit until you are ready. Answers are hidden until submission.</p></aside></div></div>`;
  persistActiveTest();
  if(timerHandle){clearInterval(timerHandle);timerHandle=null}
  if(state.limitSeconds&&!state.submitted){timerHandle=setInterval(()=>{if(!state||state.submitted){clearInterval(timerHandle);timerHandle=null;return}const left=Math.max(0,Math.ceil((state.deadline-Date.now())/1000));const el=document.getElementById('timerBadge');if(el)el.textContent='Time left: '+fmt(Math.floor(left/60))+':'+String(left%60).padStart(2,'0');if(left<=0){clearInterval(timerHandle);timerHandle=null;submitTest(true)}},250)}
@@ -364,6 +373,7 @@ function renderTest(focusId=''){
  document.getElementById('clear').onclick=()=>{state.answers[state.index]='';renderTest()};
  document.getElementById('review').onclick=()=>{state.review[state.index]=!state.review[state.index];renderTest('review')};
  document.querySelectorAll('.pbtn').forEach(b=>b.onclick=()=>{addSpent();state.index=+b.dataset.i;state.last=Date.now();renderTest()});
+ document.getElementById('reportQuestion').onclick=()=>showReportModal();
  document.getElementById('submit').onclick=()=>{if(confirm('Submit the test now? You will see the answer key and analysis after submission.'))submitTest(false)};
 }function submitTest(auto){if(state.submitted)return;if(timerHandle){clearInterval(timerHandle);timerHandle=null}addSpent();state.submitted=true;const rows=state.qs.map((q,i)=>{const unscored=isUnscored(q),ok=!unscored&&sameQuestionAnswer(state.answers[i],q);return {...q,user:Array.isArray(state.answers[i])?state.answers[i].join(','):state.answers[i],ok,unscored,spent:state.spent[i]}});const scored=rows.filter(x=>!x.unscored),correct=scored.filter(x=>x.ok).length,attempted=scored.filter(x=>norm(x.user)!=='').length,wrong=attempted-correct,score=correct*4-wrong;const result={date:new Date().toISOString(),examPreset:state.examPreset??null,examLabel:state.examPreset?(EXAM_PRESETS[state.examPreset].formatLabel||EXAM_PRESETS[state.examPreset].label):null,score,correct,wrong,unattempted:scored.length-attempted,accuracy:attempted?correct/attempted:0,attemptRate:scored.length?attempted/scored.length:0,minutesPerQuestion:state.minutesPerQuestion??null,timeLimitSeconds:state.limitSeconds??null,timeExpired:!!auto,ids:rows.map(x=>x.id),questionKeys:rows.map(questionIdentity),rows};saveHistory(result);try{localStorage.removeItem(ACTIVE_TEST_KEY)}catch{}renderResults(result,auto)}
 function subjectResultStats(rows){
@@ -403,7 +413,7 @@ function renderResults(r,auto,reviewAll=false,fromHistory=false){
  app.innerHTML=`<div class="wrap"><div class="top"><div class="brand"><h1>Test Analysis</h1><p>${r.examLabel?`${r.examLabel} preset · 3-hour timer${r.timeExpired?' · Time expired':''}`:r.minutesPerQuestion?`Timed test · ${r.minutesPerQuestion} min/question${r.timeExpired?' · Time expired':''}`:'Untimed test'} · ${new Date(r.date).toLocaleString()}</p></div>${fromHistory?'<button class="btn secondary" onclick="showHistory()">Back to history</button>':'<button class="btn" onclick="startNewTestFlow()">New test</button>'}</div><div class="card"><div class="resultgrid"><div class="stat"><span class="muted">Score</span><b>${r.score}</b><span class="muted">/ ${r.rows.filter(row=>!row.unscored).length*4}</span></div><div class="stat"><span class="muted">Correct</span><b class="good">${r.correct}</b></div><div class="stat"><span class="muted">Wrong</span><b class="bad">${r.wrong}</b></div><div class="stat"><span class="muted">Unattempted</span><b>${r.unattempted}</b></div></div><p class="small muted">Unscored: ${unscored.length} question(s) had missing or uncertain answer keys.</p><div class="stats section"><div class="stat"><span class="muted">Accuracy</span><b>${(r.accuracy*100).toFixed(1)}%</b></div><div class="stat"><span class="muted">Attempt rate</span><b>${(r.attemptRate*100).toFixed(1)}%</b></div><div class="stat"><span class="muted">Avg time/Q</span><b>${avgTime}s</b></div><div class="stat"><span class="muted">Time used</span><b>${Math.floor(r.rows.reduce((total,row)=>total+(Number(row.spent)||0),0)/60)}m</b></div></div></div>${subjectAnalysis}<div class="card section"><h2>Overall chapter performance</h2><div class="preset-analysis-table-wrap"><table class="table"><tr><th>Chapter</th><th>Attempted</th><th>Correct</th><th>Wrong</th><th>Accuracy</th><th>Score</th></tr>${chapterTable}</table></div></div><div class="card section"><h2>${reviewAll?'Answer Review — All Questions':`Incorrect & skipped questions (${mistakes.length})`}</h2>${answerReview}</div><div class="card section"><h2>Quick diagnosis</h2><p>${diagnosis(by,r)}</p></div></div>`;
 }function diagnosis(by,r){const arr=Object.entries(by).map(([c,v])=>({c,acc:(v.a-v.u)?v.c/(v.a-v.u):1,wrong:v.w})).sort((a,b)=>a.acc-b.acc);const slow=[...r.rows].sort((a,b)=>b.spent-a.spent).slice(0,3);let s=`You attempted ${r.correct+r.wrong}/${r.rows.length} questions. `;if(arr.length)s+=`Lowest chapter accuracy: <b>${arr[0].c}</b> (${(arr[0].acc*100).toFixed(1)}%). `;if(slow[0])s+=`Longest individual time: <b>Q${r.rows.indexOf(slow[0])+1}</b> at ${slow[0].spent}s (${slow[0].chapter}).`;return s}
 function returnFromHistory(){if(historyReturn==="preset"&&activePreset){renderPresetSetup();return}activePreset=null;renderStart()}
-function openHistoryResult(index,mode){const r=readTestHistory()[index];if(!r)return;renderResults(r,false,mode==='review',true)} function showHistory(){const h=readTestHistory();app.innerHTML=`<div class="wrap"><div class="top"><div class="brand"><h1>Mock History</h1><p>Stored locally in this browser.</p></div><button class="btn secondary" onclick="returnFromHistory()">Back</button></div><div class="card">${h.length?h.map((r,i)=>`<div class="history-item">${r.examLabel?`<b>${r.examLabel}</b> · `:""}<b>Test ${h.length-i}</b> · ${new Date(r.date).toLocaleString()}<br><span class="muted">Score ${r.score}/${r.rows.filter(x=>!x.unscored).length*4} · Accuracy ${(r.accuracy*100).toFixed(1)}% · ${r.correct} correct · ${r.wrong} wrong · ${r.unattempted} unattempted</span><div class="row history-actions"><button class="btn secondary" data-history-index="${i}" data-history-mode="analysis">View analysis</button><button class="btn" data-history-index="${i}" data-history-mode="review">Review answers</button></div></div>`).join(''):'<p class="muted">No tests yet.</p>'}</div></div>`;document.querySelectorAll('[data-history-index]').forEach(b=>b.onclick=()=>openHistoryResult(Number(b.dataset.historyIndex),b.dataset.historyMode))}
+function openHistoryResult(index,mode){const r=readTestHistory()[index];if(!r)return;renderResults(r,false,mode==='review',true)} function showHistory(){const h=readTestHistory(),reportCount=readReports().length;app.innerHTML=`<div class="wrap"><div class="top"><div class="brand"><h1>Mock History</h1><p>Stored locally in this browser.</p></div><div class="row"><button class="btn secondary" onclick="showReports('history')">Reports${reportCount?` (${reportCount})`:''}</button><button class="btn secondary" onclick="returnFromHistory()">Back</button></div></div><div class="card">${h.length?h.map((r,i)=>`<div class="history-item">${r.examLabel?`<b>${r.examLabel}</b> · `:""}<b>Test ${h.length-i}</b> · ${new Date(r.date).toLocaleString()}<br><span class="muted">Score ${r.score}/${r.rows.filter(x=>!x.unscored).length*4} · Accuracy ${(r.accuracy*100).toFixed(1)}% · ${r.correct} correct · ${r.wrong} wrong · ${r.unattempted} unattempted</span><div class="row history-actions"><button class="btn secondary" data-history-index="${i}" data-history-mode="analysis">View analysis</button><button class="btn" data-history-index="${i}" data-history-mode="review">Review answers</button></div></div>`).join(''):'<p class="muted">No tests yet.</p>'}</div></div>`;document.querySelectorAll('[data-history-index]').forEach(b=>b.onclick=()=>openHistoryResult(Number(b.dataset.historyIndex),b.dataset.historyMode))}
 const restoredActiveTest=restoreActiveTest();
 if(!restoredActiveTest)app.innerHTML='<div class="wrap selection-wrap"><section class="card coming-card" role="status"><h2>Loading question bank</h2><p class="muted">Connecting to the question database...</p></section></div>';
 window.JEE_BANK_READY.then(questions=>{
@@ -418,6 +428,99 @@ window.JEE_BANK_READY.then(questions=>{
  document.getElementById('retryBank').onclick=()=>location.reload();
 });
 
+
+/* Report question modal and viewer */
+const REPORT_ISSUE_LABELS={'blurry':'Blurry / unreadable','missing-diagram':'Missing diagram','missing-options':'Missing option(s)','wrong-answer':'Wrong answer key','duplicate':'Duplicate question','wrong-crop':'Bad crop','other':'Other'};
+function showReportModal(){
+ if(!state||state.submitted)return;
+ document.querySelector('.report-overlay')?.remove();
+ const q=state.qs[state.index],qNum=state.index+1;
+ const rKeys=new Set(readReports().map(r=>r.questionKey)),already=rKeys.has(questionIdentity(q));
+ const issues=[['blurry','Image is blurry or unreadable'],['missing-diagram','Missing diagram or figure'],['missing-options','Missing or cut-off option(s)'],['wrong-answer','Answer key seems wrong'],['duplicate','Duplicate question'],['wrong-crop','Question image cropped incorrectly'],['other','Other issue']];
+ const overlay=document.createElement('div');
+ overlay.className='report-overlay';
+ overlay.innerHTML=`<div class="report-modal card" role="dialog" aria-modal="true" aria-labelledby="reportModalTitle"><h2 id="reportModalTitle">${already?'Add report for':'Report a problem with'} Q${qNum}</h2><p class="muted small">${escHtml(q.subject)} · ${escHtml(q.chapter)} · ${escHtml(q.year||'Year not tagged')} PYQ</p><div class="report-issues">${issues.map(([value,label],i)=>`<label class="report-issue-option" for="reportIssue${i}"><input type="checkbox" name="issue" value="${value}" id="reportIssue${i}"><span>${label}</span></label>`).join('')}</div><label for="reportNotes" class="small" style="margin-top:14px;display:block">Additional details (optional)</label><textarea id="reportNotes" class="report-notes" rows="3" placeholder="Describe the problem..."></textarea><div class="row report-actions"><button type="button" class="btn" id="reportSubmit">Submit report</button><button type="button" class="btn secondary" id="reportCancel">Cancel</button></div></div>`;
+ document.body.appendChild(overlay);
+ const closeModal=(restoreFocus=true)=>{document.removeEventListener('keydown',onKey);overlay.remove();if(restoreFocus)document.getElementById('reportQuestion')?.focus()};
+ const onKey=e=>{if(e.key==='Escape')closeModal(true)};
+ document.addEventListener('keydown',onKey);
+ overlay.addEventListener('click',e=>{if(e.target===overlay)closeModal(true)});
+ document.getElementById('reportCancel').onclick=()=>closeModal(true);
+ document.getElementById('reportIssue0')?.focus();
+ document.getElementById('reportSubmit').onclick=()=>{
+  const checked=[...overlay.querySelectorAll('input[name="issue"]:checked')].map(x=>x.value);
+  const notes=document.getElementById('reportNotes').value.trim();
+  if(!checked.length&&!notes){alert('Select at least one issue or add a note.');return}
+  const entry=saveReportEntry({
+   clientId:`${Date.now()}-${Math.random().toString(36).slice(2,8)}`,
+   questionKey:questionIdentity(q),
+   id:q.id??null,
+   testQuestionNumber:qNum,
+   subject:q.subject,
+   chapter:q.chapter||chapterName(q)||'',
+   questionNo:q.question_no??null,
+   year:q.year||null,
+   attempt:q.attempt||null,
+   sourceSection:q.source_section||null,
+   classes:Array.isArray(q.classes)?q.classes:(q.class!=null?[q.class]:null),
+   image:q.image||'',
+   type:q.type||'',
+   answer:String(q.answer??''),
+   issues:checked,
+   notes,
+   date:new Date().toISOString(),
+   examPreset:state.examPreset||null,
+   selectedClass,
+   synced:false
+  });
+  if(typeof window.submitQuestionReport==='function'){
+   window.submitQuestionReport(entry).then(res=>{if(res?.synced)markReportSynced(entry.clientId)});
+  }
+  closeModal(false);
+  renderTest('reportQuestion');
+ };
+}
+let activeReportsList=[];
+function renderReportsList(reports,statusText){
+ activeReportsList=reports;
+ const grouped=new Map();
+ reports.forEach(r=>{if(!grouped.has(r.questionKey))grouped.set(r.questionKey,[]);grouped.get(r.questionKey).push(r)});
+ const entries=[...grouped.entries()].map(([key,items])=>{
+  const latest=items[items.length-1];
+  const allNotes=items.map(r=>r.notes).filter(Boolean);
+  return {key,latest,count:items.length,allIssues:[...new Set(items.flatMap(r=>r.issues||[]))],allNotes};
+ });
+ const localCount=readReports().length;
+ app.innerHTML=`<div class="wrap"><div class="top"><div class="brand"><h1>Question Reports</h1><p>${entries.length} question(s) reported · ${reports.length} total report(s)</p><p id="reportsStatus" class="small muted">${escHtml(statusText)}</p></div><div class="row"><button class="btn secondary" id="exportReports" ${reports.length?'':'disabled'}>Export JSON</button><button class="btn secondary" id="clearReports" ${localCount?'':'disabled'}>Clear local</button><button class="btn secondary" id="reportsBack">Back</button></div></div><div class="card">${entries.length?entries.map(entry=>`<div class="report-item"><div class="row" style="justify-content:space-between;align-items:flex-start"><b>${escHtml(entry.latest.subject)} · ${escHtml(entry.latest.chapter)}${entry.latest.questionNo!=null?' · Q'+escHtml(entry.latest.questionNo):''}</b><span class="badge">${escHtml(entry.latest.year||'Year not tagged')} PYQ${entry.latest.attempt?' · '+escHtml(entry.latest.attempt):''}</span></div><p class="small" style="margin:6px 0 2px"><b>Issues:</b> ${escHtml(entry.allIssues.map(x=>REPORT_ISSUE_LABELS[x]||x).join(', ')||'Note only')}</p>${entry.allNotes.length?`<p class="small muted"><b>Notes:</b> ${entry.allNotes.map(escHtml).join(' | ')}</p>`:''}<p class="small muted">Reported ${entry.count} time(s) · Last: ${escHtml(new Date(entry.latest.date).toLocaleString())}</p>${entry.latest.image?`<img src="${escHtml(entry.latest.image)}" alt="Reported question preview" class="report-preview-img">`:''}${entry.latest.answer?`<p class="small muted">Answer in bank: ${escHtml(entry.latest.answer)} · Type: ${escHtml(entry.latest.type)}</p>`:''}</div>`).join(''):'<p class="muted">No reports yet. Use the ⚠ Report button during a test to flag problematic questions.</p>'}</div></div>`;
+ document.getElementById('reportsBack').onclick=()=>{if(reportsReturn==='history')showHistory();else renderSelection('class')};
+ document.getElementById('exportReports').onclick=()=>exportReports();
+ document.getElementById('clearReports').onclick=()=>{if(confirm('Clear reports saved locally in this browser? Shared database reports stay stored.')){localStorage.removeItem(REPORTS_KEY);showReports(reportsReturn)}};
+}
+function showReports(from=reportsReturn){
+ reportsReturn=from||'selection';
+ const localReports=readReports();
+ renderReportsList(localReports,'Loading shared reports from Supabase…');
+ if(typeof window.fetchQuestionReports!=='function'){
+  renderReportsList(localReports,'Showing reports saved in this browser.');
+  return;
+ }
+ window.fetchQuestionReports('open').then(remoteReports=>{
+  if(!document.getElementById('reportsStatus'))return;
+  const unsyncedLocal=localReports.filter(r=>!r.synced);
+  const merged=[...remoteReports,...unsyncedLocal];
+  renderReportsList(merged,`Showing ${remoteReports.length} shared report(s) from Supabase${unsyncedLocal.length?` + ${unsyncedLocal.length} local pending`:''}.`);
+ }).catch(()=>{
+  if(!document.getElementById('reportsStatus'))return;
+  renderReportsList(localReports,'Shared database unavailable — showing reports saved in this browser.');
+ });
+}
+function exportReports(){
+ const reports=activeReportsList.length?activeReportsList:readReports();if(!reports.length)return;
+ const blob=new Blob([JSON.stringify(reports,null,2)],{type:'application/json'});
+ const url=URL.createObjectURL(blob);const a=document.createElement('a');
+ a.href=url;a.download='question-reports-'+new Date().toISOString().slice(0,10)+'.json';
+ document.body.appendChild(a);a.click();document.body.removeChild(a);URL.revokeObjectURL(url);
+}
 
 /* Persistent user-selectable color themes */
 const THEME_KEY='jeeSimulatorTheme';

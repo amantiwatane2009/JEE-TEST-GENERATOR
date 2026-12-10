@@ -30,6 +30,7 @@ Classes 11 and 12 are available, with options to combine subjects or use all ava
 - Set a timer or practise without one.
 - Answer single-correct and multiple-correct questions, or enter numerical answers.
 - Navigate with the question palette, clear answers, and mark questions for review.
+- Report problematic question images or answer keys during a test; reports are saved in Supabase (`public.question_reports`) with local browser fallback, and can be viewed or exported as JSON from the start screen or history.
 - Score with the standard **+4 / -1** scheme; unscored questions do not affect the result.
 - Review answers, time spent, accuracy, attempt rate, and chapter-level performance.
 - Resume an active test and revisit recent results stored in the browser.
@@ -77,7 +78,7 @@ Open [http://localhost:8000](http://localhost:8000). A local server keeps image 
 
 The browser reads questions from the Supabase public.jee_questions table and combines them with the local banks. If Supabase is unavailable, the app falls back to the locally loaded banks.
 
-The question data expects source_file, question_id, and question columns. The browser uses a Supabase publishable key and read-only access; no service-role key belongs in the client. To connect a fork to its own Supabase project, update supabase-config.js and provide read access to the table through an appropriate Row Level Security policy. The read policy is in [supabase/migrations/20261023_public_read_jee_questions.sql](supabase/migrations/20261023_public_read_jee_questions.sql).
+The question data expects source_file, question_id, and question columns. The browser uses a Supabase publishable key and read-only access for questions; no service-role key belongs in the client. Question reports submitted during tests are stored in `public.question_reports` (see [supabase/migrations/20261128_question_reports.sql](supabase/migrations/20261128_question_reports.sql)). To connect a fork to its own Supabase project, update supabase-config.js and provide access through the Row Level Security policies in [supabase/migrations/](supabase/migrations/).
 
 Printed answer keys are transcribed from source PDFs and have not all been independently re-solved. Questions with missing or uncertain keys remain unscored. Import reports record source details and review notes.
 

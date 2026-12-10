@@ -107,3 +107,100 @@ window.JEE_BANK_READY = loadQuestionBank()
     console.warn('Supabase is unavailable; loading the local question banks.');
     return localQuestions;
   });
+
+async function submitQuestionReport(report) {
+  const config = window.SUPABASE_CONFIG;
+  if (!config?.url || !config?.publishableKey) {
+    return { synced: false, error: 'Supabase client configuration is missing.' };
+  }
+  const endpoint = new URL('/rest/v1/question_reports', config.url);
+  const payload = {
+    question_key: String(report.questionKey || ''),
+    question_id: Number.isFinite(Number(report.id)) ? Number(report.id) : null,
+    subject: String(report.subject || ''),
+    chapter: String(report.chapter || ''),
+    question_no: Number.isFinite(Number(report.questionNo)) ? Number(report.questionNo) : null,
+    year: Number.isFinite(Number(report.year)) ? Number(report.year) : null,
+    attempt: report.attempt ? String(report.attempt) : null,
+    source_section: report.sourceSection ? String(report.sourceSection) : null,
+    classes: Array.isArray(report.classes) ? report.classes.map(Number).filter(Number.isFinite) : null,
+    image: String(report.image || ''),
+    question_type: report.type ? String(report.type) : null,
+    bank_answer: report.answer !== undefined && report.answer !== null ? String(report.answer) : null,
+    issues: Array.isArray(report.issues) ? report.issues.map(String) : [],
+    notes: String(report.notes || ''),
+    exam_preset: report.examPreset ? String(report.examPreset) : null,
+    selected_class: report.selectedClass ? String(report.selectedClass) : null,
+    test_question_number: Number.isFinite(Number(report.testQuestionNumber)) ? Number(report.testQuestionNumber) : null
+  };
+  try {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        apikey: config.publishableKey,
+        'Content-Type': 'application/json',
+        Prefer: 'return=minimal'
+      },
+      body: JSON.stringify(payload)
+    });
+    if (!response.ok) {
+      throw new Error('Supabase returned HTTP ' + response.status + '.');
+    }
+    return { synced: true };
+  } catch (error) {
+    console.warn('Could not sync question report to Supabase:', error);
+    return { synced: false, error: error.message };
+  }
+}
+
+async function fetchQuestionReports(status = 'open') {
+  const config = window.SUPABASE_CONFIG;
+  if (!config?.url || !config?.publishableKey) {
+    throw new Error('Supabase client configuration is missing.');
+  }
+  const endpoint = new URL('/rest/v1/question_reports', config.url);
+  endpoint.searchParams.set(
+    'select',
+    'id,question_key,question_id,subject,chapter,question_no,year,attempt,source_section,classes,image,question_type,bank_answer,issues,notes,exam_preset,selected_class,test_question_number,status,created_at'
+  );
+  if (status && status !== 'all') {
+    endpoint.searchParams.set('status', 'eq.' + status);
+  }
+  endpoint.searchParams.set('order', 'created_at.desc');
+  endpoint.searchParams.set('limit', '1000');
+
+  const response = await fetch(endpoint, {
+    headers: { apikey: config.publishableKey, Accept: 'application/json' }
+  });
+  if (!response.ok) {
+    throw new Error('Supabase returned HTTP ' + response.status + '.');
+  }
+  const rows = await response.json();
+  if (!Array.isArray(rows)) throw new Error('Supabase returned an invalid reports response.');
+  return rows.map(row => ({
+    reportId: row.id,
+    questionKey: row.question_key,
+    id: row.question_id,
+    subject: row.subject,
+    chapter: row.chapter || '',
+    questionNo: row.question_no,
+    year: row.year,
+    attempt: row.attempt,
+    sourceSection: row.source_section,
+    classes: row.classes,
+    image: row.image || '',
+    type: row.question_type || '',
+    answer: row.bank_answer ?? '',
+    issues: Array.isArray(row.issues) ? row.issues : [],
+    notes: row.notes || '',
+    examPreset: row.exam_preset,
+    selectedClass: row.selected_class,
+    testQuestionNumber: row.test_question_number,
+    status: row.status || 'open',
+    date: row.created_at,
+    synced: true
+  }));
+}
+
+window.submitQuestionReport = submitQuestionReport;
+window.fetchQuestionReports = fetchQuestionReports;
