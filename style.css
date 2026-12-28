@@ -91,6 +91,7 @@ input[type=checkbox]{accent-color:var(--accent);box-shadow:none;width:16px;heigh
 .section{margin-top:22px}
 .history-item{padding:16px 4px;border-bottom:1px solid var(--border);line-height:1.8}
 .history-item:last-child{border-bottom:0}
+.history-actions{margin-top:12px}
 ul{padding-left:20px}
 li{padding:3px 0}
 hr{border:0;border-top:1px solid var(--border)}
@@ -114,6 +115,7 @@ hr{border:0;border-top:1px solid var(--border)}
  .stat b{font-size:22px}
  .row{gap:8px}
  .row .btn{flex:1}
+ .history-actions .btn:not(.secondary){flex-basis:100%}
  .dist{font-size:12px}
  .dist td,.dist th,.table td,.table th{padding:10px 8px}
  .palette{grid-template-columns:repeat(5,minmax(0,1fr))}

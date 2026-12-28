@@ -33,7 +33,7 @@ Classes 11 and 12 are available, with options to combine subjects or use all ava
 - Report problematic question images or answer keys during a test; reports are saved in Supabase (`public.question_reports`) with local browser fallback, and can be viewed or exported as JSON from the start screen or history.
 - Score with the standard **+4 / -1** scheme; unscored questions do not affect the result.
 - Review answers, time spent, accuracy, attempt rate, and chapter-level performance.
-- Resume an active test and revisit recent results stored in the browser.
+- Resume an active test or open History to reattempt the same questions in the same order with the original time limit. The browser stores the 10 most recent attempts, each with its own score.
 - Choose from light and dark themes.
 
 ## Screenshots

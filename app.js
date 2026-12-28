@@ -176,11 +176,12 @@ function renderSelection(step){
  if(step==='triple') body=triples.map(x=>'<button class="choice-card" data-triple="'+x[0]+'"><span class="choice-title">'+x[1]+'</span><span class="choice-desc">'+x[2]+'</span><span class="choice-arrow">Continue &rarr;</span></button>').join('');
  const heading=step==='class'?'Choose your class':step==='test-type'?'Choose a test type':step==='subject'?'Choose your subjects':step==='triple'?'Choose your 3-subject combination':'Choose your subject combination';
  const sub=step==='class'?'Start by selecting the syllabus you want to practise':step==='test-type'?'Start a ready-made exam pattern or build your own practice test':step==='subject'?'Choose a subject or subject combination, including NEET Biology':step==='triple'?'Choose PCM for JEE subjects or PCB for NEET subjects':'Select the two subjects you want to practise together';
- const back=step==='class'?'':'<button class="btn secondary" id="selectionBack">Back</button>';
+ const selectionAction=step==='class'?'<button class="btn secondary" id="selectionHistory">History</button>':'<button class="btn secondary" id="selectionBack">Back</button>';
  const stepIndex=step==='class'?'1':step==='test-type'?'2':step==='subject'?'3':'4';
  const stepLabel=step==='class'?'Step 1 of 2':step==='test-type'?'Step 2 of 2':step==='subject'?'Custom practice':'Subject combination';
  const reportCount=readReports().length;
- app.innerHTML='<div class="wrap selection-wrap"><header class="selection-header"><div class="brand"><h1>Build a JEE or NEET mock test</h1><p>Choose your class, then start an exam-pattern test or custom practice</p></div><div class="selection-step" data-step="'+stepIndex+'">'+stepLabel+'</div></header><section class="card selection-card"><div class="selection-heading"><div><h2>'+heading+'</h2><p class="muted">'+sub+'</p></div>'+back+'</div><div class="choice-grid '+(['subject','test-type','triple'].includes(step)?'subject-grid':'')+'">'+body+'</div><p class="selection-footnote">Your selection only changes this practice session · <a href="#" id="viewReports" style="color:var(--accent)">View reports'+(reportCount?' ('+reportCount+')':'')+'</a></p></section></div>';
+ app.innerHTML='<div class="wrap selection-wrap"><header class="selection-header"><div class="brand"><h1>Build a JEE or NEET mock test</h1><p>Choose your class, then start an exam-pattern test or custom practice</p></div><div class="selection-step" data-step="'+stepIndex+'">'+stepLabel+'</div></header><section class="card selection-card"><div class="selection-heading"><div><h2>'+heading+'</h2><p class="muted">'+sub+'</p></div>'+selectionAction+'</div><div class="choice-grid '+(['subject','test-type','triple'].includes(step)?'subject-grid':'')+'">'+body+'</div><p class="selection-footnote">Your selection only changes this practice session · <a href="#" id="viewReports" style="color:var(--accent)">View reports'+(reportCount?' ('+reportCount+')':'')+'</a></p></section></div>';
+ document.getElementById('selectionHistory')?.addEventListener('click',()=>{historyReturn='selection';showHistory()});
  document.getElementById('selectionBack')?.addEventListener('click',()=>renderSelection(step==='test-type'?'class':step==='pair'||step==='triple'?'subject':'test-type'));
  document.querySelectorAll('[data-class]').forEach(b=>b.onclick=()=>{selectedClass=b.dataset.class;renderSelection('test-type')});
  document.querySelectorAll('[data-test-type]').forEach(b=>b.onclick=()=>{
@@ -425,7 +426,18 @@ function renderTest(focusId=''){
  document.querySelectorAll('.pbtn').forEach(b=>b.onclick=()=>{addSpent();state.index=+b.dataset.i;state.last=Date.now();renderTest()});
  document.getElementById('reportQuestion').onclick=()=>showReportModal();
  document.getElementById('submit').onclick=()=>{if(confirm('Submit the test now? You will see the answer key and analysis after submission.'))submitTest(false)};
-}function submitTest(auto){if(state.submitted)return;if(timerHandle){clearInterval(timerHandle);timerHandle=null}addSpent();state.submitted=true;const rows=state.qs.map((q,i)=>{const unscored=isUnscored(q),ok=!unscored&&sameQuestionAnswer(state.answers[i],q);return {...q,user:Array.isArray(state.answers[i])?state.answers[i].join(','):state.answers[i],ok,unscored,spent:state.spent[i]}});const scored=rows.filter(x=>!x.unscored),correct=scored.filter(x=>x.ok).length,attempted=scored.filter(x=>norm(x.user)!=='').length,wrong=attempted-correct,score=correct*4-wrong;const result={date:new Date().toISOString(),examPreset:state.examPreset??null,examLabel:state.examPreset?(EXAM_PRESETS[state.examPreset].formatLabel||EXAM_PRESETS[state.examPreset].label):null,score,correct,wrong,unattempted:scored.length-attempted,accuracy:attempted?correct/attempted:0,attemptRate:scored.length?attempted/scored.length:0,minutesPerQuestion:state.minutesPerQuestion??null,timeLimitSeconds:state.limitSeconds??null,timeExpired:!!auto,ids:rows.map(x=>x.id),questionKeys:rows.map(questionIdentity),rows};saveHistory(result);try{localStorage.removeItem(ACTIVE_TEST_KEY)}catch{}renderResults(result,auto)}
+}
+function submitTest(auto){
+ if(state.submitted)return;if(timerHandle){clearInterval(timerHandle);timerHandle=null}addSpent();state.submitted=true;
+ const rows=state.qs.map((q,i)=>{const unscored=isUnscored(q),ok=!unscored&&sameQuestionAnswer(state.answers[i],q);return {...q,user:Array.isArray(state.answers[i])?state.answers[i].join(','):state.answers[i],ok,unscored,spent:state.spent[i]}});
+ const scored=rows.filter(x=>!x.unscored),correct=scored.filter(x=>x.ok).length,attempted=scored.filter(x=>norm(x.user)!=='').length,wrong=attempted-correct,score=correct*4-wrong;
+ const result={date:new Date().toISOString(),selectedClass,selectedSubject,sourceFilter,
+  examPreset:state.examPreset??null,examLabel:state.examPreset?(EXAM_PRESETS[state.examPreset].formatLabel||EXAM_PRESETS[state.examPreset].label):null,
+  score,correct,wrong,unattempted:scored.length-attempted,accuracy:attempted?correct/attempted:0,attemptRate:scored.length?attempted/scored.length:0,
+  minutesPerQuestion:state.minutesPerQuestion??null,timeLimitSeconds:state.limitSeconds??null,timeExpired:!!auto,
+  ids:rows.map(x=>x.id),questionKeys:rows.map(questionIdentity),rows};
+ saveHistory(result);try{localStorage.removeItem(ACTIVE_TEST_KEY)}catch{}renderResults(result,auto)
+}
 function subjectResultStats(rows){
  const unscored=rows.filter(row=>row.unscored),scored=rows.filter(row=>!row.unscored),attempted=scored.filter(row=>row.user!==''),correct=attempted.filter(row=>row.ok).length,wrong=attempted.length-correct;
  return {total:rows.length,unscored:unscored.length,scored:scored.length,attempted:attempted.length,correct,wrong,unattempted:scored.length-attempted.length,marks:correct*4-wrong,accuracy:attempted.length?correct/attempted.length:0,attemptRate:scored.length?attempted.length/scored.length:0,timeUsed:rows.reduce((total,row)=>total+(Number(row.spent)||0),0)};
@@ -462,8 +474,56 @@ function renderResults(r,auto,reviewAll=false,fromHistory=false){
  const avgTime=r.rows.length?Math.round(r.rows.reduce((total,row)=>total+(Number(row.spent)||0),0)/r.rows.length):0;
  app.innerHTML=`<div class="wrap"><div class="top"><div class="brand"><h1>Test Analysis</h1><p>${r.examLabel?`${r.examLabel} preset · 3-hour timer${r.timeExpired?' · Time expired':''}`:r.minutesPerQuestion?`Timed test · ${r.minutesPerQuestion} min/question${r.timeExpired?' · Time expired':''}`:'Untimed test'} · ${new Date(r.date).toLocaleString()}</p></div>${fromHistory?'<button class="btn secondary" onclick="showHistory()">Back to history</button>':'<button class="btn" onclick="startNewTestFlow()">New test</button>'}</div><div class="card"><div class="resultgrid"><div class="stat"><span class="muted">Score</span><b>${r.score}</b><span class="muted">/ ${r.rows.filter(row=>!row.unscored).length*4}</span></div><div class="stat"><span class="muted">Correct</span><b class="good">${r.correct}</b></div><div class="stat"><span class="muted">Wrong</span><b class="bad">${r.wrong}</b></div><div class="stat"><span class="muted">Unattempted</span><b>${r.unattempted}</b></div></div><p class="small muted">Unscored: ${unscored.length} question(s) had missing or uncertain answer keys.</p><div class="stats section"><div class="stat"><span class="muted">Accuracy</span><b>${(r.accuracy*100).toFixed(1)}%</b></div><div class="stat"><span class="muted">Attempt rate</span><b>${(r.attemptRate*100).toFixed(1)}%</b></div><div class="stat"><span class="muted">Avg time/Q</span><b>${avgTime}s</b></div><div class="stat"><span class="muted">Time used</span><b>${Math.floor(r.rows.reduce((total,row)=>total+(Number(row.spent)||0),0)/60)}m</b></div></div></div>${subjectAnalysis}<div class="card section"><h2>Overall chapter performance</h2><div class="preset-analysis-table-wrap"><table class="table"><tr><th>Chapter</th><th>Attempted</th><th>Correct</th><th>Wrong</th><th>Accuracy</th><th>Score</th></tr>${chapterTable}</table></div></div><div class="card section"><h2>${reviewAll?'Answer Review — All Questions':`Incorrect & skipped questions (${mistakes.length})`}</h2>${answerReview}</div><div class="card section"><h2>Quick diagnosis</h2><p>${diagnosis(by,r)}</p></div></div>`;
 }function diagnosis(by,r){const arr=Object.entries(by).map(([c,v])=>({c,acc:(v.a-v.u)?v.c/(v.a-v.u):1,wrong:v.w})).sort((a,b)=>a.acc-b.acc);const slow=[...r.rows].sort((a,b)=>b.spent-a.spent).slice(0,3);let s=`You attempted ${r.correct+r.wrong}/${r.rows.length} questions. `;if(arr.length)s+=`Lowest chapter accuracy: <b>${arr[0].c}</b> (${(arr[0].acc*100).toFixed(1)}%). `;if(slow[0])s+=`Longest individual time: <b>Q${r.rows.indexOf(slow[0])+1}</b> at ${slow[0].spent}s (${slow[0].chapter}).`;return s}
-function returnFromHistory(){if(historyReturn==="preset"&&activePreset){renderPresetSetup();return}activePreset=null;renderStart()}
-function openHistoryResult(index,mode){const r=readTestHistory()[index];if(!r)return;renderResults(r,false,mode==='review',true)} function showHistory(){const h=readTestHistory(),reportCount=readReports().length;app.innerHTML=`<div class="wrap"><div class="top"><div class="brand"><h1>Mock History</h1><p>Stored locally in this browser.</p></div><div class="row"><button class="btn secondary" onclick="showReports('history')">Reports${reportCount?` (${reportCount})`:''}</button><button class="btn secondary" onclick="returnFromHistory()">Back</button></div></div><div class="card">${h.length?h.map((r,i)=>`<div class="history-item">${r.examLabel?`<b>${r.examLabel}</b> · `:""}<b>Test ${h.length-i}</b> · ${new Date(r.date).toLocaleString()}<br><span class="muted">Score ${r.score}/${r.rows.filter(x=>!x.unscored).length*4} · Accuracy ${(r.accuracy*100).toFixed(1)}% · ${r.correct} correct · ${r.wrong} wrong · ${r.unattempted} unattempted</span><div class="row history-actions"><button class="btn secondary" data-history-index="${i}" data-history-mode="analysis">View analysis</button><button class="btn" data-history-index="${i}" data-history-mode="review">Review answers</button></div></div>`).join(''):'<p class="muted">No tests yet.</p>'}</div></div>`;document.querySelectorAll('[data-history-index]').forEach(b=>b.onclick=()=>openHistoryResult(Number(b.dataset.historyIndex),b.dataset.historyMode))}
+function returnFromHistory(){
+ if(historyReturn==='selection')return renderSelection('class');
+ if(historyReturn==='preset'&&activePreset)return renderPresetSetup();
+ activePreset=null;renderStart();
+}
+function historySubject(result){
+ if(result.examPreset)return 'all';
+ if(Object.hasOwn(subjectMembers,result.selectedSubject))return result.selectedSubject;
+ // Older results only stored the subject and class on individual questions.
+ const subjects=[...new Set(result.rows.map(q=>q.subject))];
+ return Object.keys(subjectMembers).find(key=>subjects.every(subject=>subjectMembers[key].includes(subject)))||'all';
+}
+function historyPace(result){
+ if(result.timeLimitSeconds)return result.timeLimitSeconds/60/result.rows.length;
+ if(result.minutesPerQuestion)return result.minutesPerQuestion;
+ const preset=EXAM_PRESETS[result.examPreset];
+ return preset?preset.timeLimitSeconds/60/result.rows.length:null;
+}
+function reattemptTest(result){
+ const pace=historyPace(result);
+ if(pace&&!confirm(`Reattempt this test with a fresh ${minutesForSetup(result.rows.length,pace)}-minute timer? The questions will be in the same order.`))return;
+ const questions=result.rows.map(({user,ok,unscored,spent,...question})=>question);
+ activePreset=Object.hasOwn(EXAM_PRESETS,result.examPreset)?result.examPreset:null;
+ selectedSubject=historySubject(result);
+ selectedClass=result.selectedClass||['11th','12th'].find(level=>questions.every(q=>questionInClass(q,level)))||'both';
+ setSource(result.sourceFilter||'all');
+ return startTest(questions,pace);
+}
+function showHistory(){
+ const history=readTestHistory(),reportCount=readReports().length;
+ const items=history.map((r,i)=>{
+  const count=r.rows.length,pace=historyPace(r),label=r.examLabel||subjectDisplayName(historySubject(r));
+  return `<div class="history-item">
+   <b>Test ${history.length-i} · ${escHtml(label)}</b> · ${new Date(r.date).toLocaleString()}<br>
+   ${count} question${count===1?'':'s'} · ${pace?minutesForSetup(count,pace)+' min':'Untimed'}<br>
+   <span class="muted">Score ${r.score}/${r.rows.filter(x=>!x.unscored).length*4} · Accuracy ${(r.accuracy*100).toFixed(1)}% · ${r.correct} correct · ${r.wrong} wrong · ${r.unattempted} unattempted</span>
+   <div class="row history-actions">
+    <button class="btn secondary" data-history-index="${i}" data-history-mode="analysis">View analysis</button>
+    <button class="btn secondary" data-history-index="${i}" data-history-mode="review">Review answers</button>
+    <button class="btn" data-history-index="${i}" data-history-mode="reattempt" ${count?'':'disabled'}>Reattempt test</button>
+   </div>
+  </div>`;
+ }).join('');
+ app.innerHTML=`<div class="wrap"><div class="top"><div class="brand"><h1>Mock History</h1><p>Your last 10 attempts are saved in this browser. Each reattempt gets a separate score.</p></div><div class="row"><button class="btn secondary" onclick="showReports('history')">Reports${reportCount?` (${reportCount})`:''}</button><button class="btn secondary" onclick="returnFromHistory()">Back</button></div></div><div class="card">${items||'<p class="muted">No tests yet.</p>'}</div></div>`;
+ document.querySelectorAll('[data-history-index]').forEach(button=>button.onclick=()=>{
+  const result=history[button.dataset.historyIndex],mode=button.dataset.historyMode;
+  if(mode==='reattempt')return reattemptTest(result);
+  renderResults(result,false,mode==='review',true);
+ });
+}
 const restoredActiveTest=restoreActiveTest();
 if(!restoredActiveTest)app.innerHTML='<div class="wrap selection-wrap"><section class="card coming-card" role="status"><h2>Loading question bank</h2><p class="muted">Connecting to the question database...</p></section></div>';
 window.JEE_BANK_READY.then(questions=>{
